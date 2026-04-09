@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小峼的胶卷摄影管理系统</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700&family=Inter:wght@300;400;600&family=JetBrains+Mono&display=swap');
+        
+        body {
+            font-family: 'Inter', 'Noto Serif SC', serif;
+            background-color: #121212;
+            color: #e5e5e5;
+            overflow-x: hidden;
+            margin: 0;
+        }
+
+        .shelf-box {
+            transition: all 0.5s cubic-bezier(0.23, 1, 0.32, 1);
+            cursor: pointer;
+            position: relative;
+        }
+        .shelf-box:hover {
+            transform: scale(1.05) rotate(-2deg);
+            z-index: 10;
+        }
+
+        #roll-page {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: #0a0a0a;
+            z-index: 100;
+            overflow: hidden;
+            flex-direction: row;
+            align-items: center;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+        #roll-page.active {
+            display: flex;
+            opacity: 1;
+        }
+
+        .physical-canister {
+            width: 120px;
+            height: 180px;
+            background: #222;
+            border-radius: 10px;
+            position: relative;
+            margin-left: 50px;
+            flex-shrink: 0;
+            box-shadow: 20px 0 50px rgba(0,0,0,0.8), inset -10px 0 20px rgba(255,255,255,0.05);
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border: 1px solid #333;
+        }
+
+        .canister-slot {
+            position: absolute;
+            right: -5px;
+            top: 20px;
+            bottom: 20px;
+            width: 10px;
+            background: #000;
+            border-radius: 5px;
+        }
+
+        .film-strip-wrapper {
+            flex-grow: 1;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            overflow-x: auto;
+            scrollbar-width: none;
+            padding-left: 20px;
+            width: 0;
+            opacity: 0;
+            transition: width 1.5s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.5s ease;
+        }
+        .active .film-strip-wrapper {
+            width: 100%;
+            opacity: 1;
+        }
+
+        .film-frame {
+            display: inline-block;
+            position: relative;
+            background: #1a1a1a;
+            padding: 50px 15px;
+            margin-right: 2px;
+            flex-shrink: 0;
+            cursor: zoom-in;
+        }
+
+        .film-frame::before, .film-frame::after {
+            content: '';
+            position: absolute;
+            left: 0; right: 0;
+            height: 20px;
+            background-image: radial-gradient(circle, #0a0a0a 45%, transparent 50%);
+            background-size: 35px 20px;
+            background-repeat: repeat-x;
+        }
+        .film-frame::before { top: 15px; }
+        .film-frame::after { bottom: 15px; }
+
+        .film-meta-text {
+            position: absolute;
+            bottom: 18px;
+            left: 15px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            color: #b45309;
+            opacity: 0.8;
+        }
+
+        .film-frame img {
+            height: 55vh;
+            width: auto;
+            display: block;
+            object-fit: cover;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            pointer-events: none;
+        }
+
+        /* 管理模式可见性 */
+        .admin-only { display: none !important; }
+        body.is-admin .admin-only { display: flex !important; }
+        body.is-admin button.admin-only { display: block !important; }
+
+        /* 模态框通用样式 */
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 500;
+            background: rgba(0,0,0,0.85);
+            backdrop-filter: blur(12px);
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .modal.active { display: flex; }
+
+        input {
+            background: #222;
+            border: 1px solid #444;
+            color: white;
+            padding: 14px;
+            border-radius: 10px;
+            width: 100%;
+            margin-bottom: 16px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+        input:focus { border-color: #f59e0b; }
+        
+        .admin-dashboard-btn {
+            position: fixed;
+            bottom: 30px;
+            left: 30px;
+            width: 50px;
+            height: 50px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 400;
+            cursor: pointer;
+            transition: all 0.3s;
+            color: rgba(255,255,255,0.3);
+        }
+        .admin-dashboard-btn:hover {
+            background: #f59e0b;
+            color: black;
+            transform: rotate(90deg);
+        }
+
+        .preview-box {
+            width: 100%;
+            height: 150px;
+            background: #000;
+            border: 1px dashed #444;
+            border-radius: 10px;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            color: #666;
+            font-size: 12px;
+        }
+        .preview-box img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+
+        /* 拟物化胶卷选择器样式 */
+        .film-token {
+            width: 45px;
+            height: 60px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+            border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+        .film-token:hover {
+            transform: translateY(-5px) scale(1.1);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+        }
+        .film-token::after {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1) 50%, transparent);
+            pointer-events: none;
+        }
+        .token-label {
+            font-size: 8px;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: white;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+        }
+
+        /* 照片查看器容器 */
+        #photo-viewer-modal {
+            background: rgba(0,0,0,0.95);
+            z-index: 1000;
+            padding: 0;
+            cursor: default;
+        }
+        .viewer-stage {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            position: relative;
+        }
+        #viewer-img {
+            max-width: 90vw;
+            max-height: 90vh;
+            transition: transform 0.1s ease-out;
+            cursor: grab;
+            user-select: none;
+        }
+        #viewer-img:active { cursor: grabbing; }
+
+        .viewer-controls {
+            position: fixed;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 20px;
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            padding: 12px 24px;
+            border-radius: 100px;
+            border: 1px solid rgba(255,255,255,0.1);
+            z-index: 1100;
+        }
+        .viewer-btn {
+            color: white;
+            opacity: 0.6;
+            transition: opacity 0.3s;
+        }
+        .viewer-btn:hover { opacity: 1; }
+    </style>
+</head>
+<body>
+
+    <nav class="p-6 flex justify-between items-center fixed top-0 w-full z-[150] bg-black/40 backdrop-blur-md border-b border-white/5">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 bg-amber-500 rounded flex items-center justify-center text-black">
+                <i class="fa-solid fa-camera"></i>
+            </div>
+            <span class="font-black tracking-widest uppercase text-sm">小峼の胶卷天堂</span>
+        </div>
+        <div class="flex gap-4">
+            <button id="close-roll" class="hidden bg-white/10 hover:bg-white/20 backdrop-blur-md px-5 py-2 rounded-full text-xs uppercase tracking-widest border border-white/20 transition">
+                <i class="fa-solid fa-arrow-left mr-2"></i> 返回书架
+            </button>
+        </div>
+    </nav>
+
+    <main id="shelf-page" class="min-h-screen px-10 py-32 max-w-7xl mx-auto pb-48">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10" id="shelf-grid"></div>
+    </main>
+
+    <section id="roll-page">
+        <div id="active-canister" class="physical-canister">
+            <div class="canister-slot"></div>
+            <div id="canister-label" class="text-[10px] font-mono text-center px-2 leading-tight opacity-50"></div>
+        </div>
+        <div id="film-strip-scroll" class="film-strip-wrapper"></div>
+        <div class="fixed bottom-24 left-1/2 -translate-x-1/2 text-[10px] tracking-[0.4em] text-white/20 uppercase pointer-events-none">
+            SCROLL OR DRAG TO UNROLL
+        </div>
+    </section>
+
+    <!-- 照片查看器 -->
+    <div id="photo-viewer-modal" class="modal">
+        <div class="viewer-stage" id="viewer-stage" onclick="window.closeViewerIfEmpty(event)">
+            <img id="viewer-img" src="" alt="Photo" draggable="false">
+        </div>
+        <div class="viewer-controls">
+            <button onclick="window.zoomViewer(-0.2)" class="viewer-btn"><i class="fa-solid fa-minus"></i></button>
+            <span id="zoom-level" class="text-[10px] font-mono w-12 text-center flex items-center justify-center">100%</span>
+            <button onclick="window.zoomViewer(0.2)" class="viewer-btn"><i class="fa-solid fa-plus"></i></button>
+            <div class="w-[1px] h-4 bg-white/20"></div>
+            <button onclick="window.closeModal('photo-viewer-modal')" class="viewer-btn"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+    </div>
+
+    <div class="admin-dashboard-btn" onclick="window.handleAdminClick()">
+        <i class="fa-solid fa-gear text-xl"></i>
+    </div>
+
+    <!-- Admin & Modals -->
+    <div id="admin-dashboard-modal" class="modal">
+        <div class="bg-[#1a1a1a] p-8 rounded-3xl w-full max-w-md border border-white/10 shadow-2xl text-center">
+            <div class="w-16 h-16 bg-amber-500/10 text-amber-500 rounded-full flex items-center justify-center mx-auto mb-6">
+                <i class="fa-solid fa-user-shield text-2xl"></i>
+            </div>
+            <h2 class="text-2xl font-black italic mb-2 tracking-wider uppercase">Admin Control</h2>
+            <p id="admin-status-text" class="text-xs text-white/40 mb-8 uppercase tracking-widest">请验证管理员身份</p>
+            <div id="admin-auth-section">
+                <input type="password" id="admin-pass-input" placeholder="请输入管理员口令" class="text-center">
+                <button onclick="window.verifyAdmin()" class="w-full py-4 bg-amber-600 hover:bg-amber-500 rounded-xl text-xs uppercase font-bold tracking-[0.2em] transition">验证身份</button>
+            </div>
+            <div id="admin-actions-section" class="hidden grid grid-cols-1 gap-4">
+                <button onclick="window.openAddFilmModal()" class="w-full py-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs uppercase font-bold tracking-[0.1em] flex items-center justify-center gap-3">
+                    <i class="fa-solid fa-box-archive text-amber-500"></i> 新建胶卷盒
+                </button>
+                <button id="dashboard-add-photo-btn" onclick="window.openAddPhotoModal()" class="hidden w-full py-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs uppercase font-bold tracking-[0.1em] flex items-center justify-center gap-3">
+                    <i class="fa-solid fa-image text-amber-500"></i> 向当前胶卷添加照片
+                </button>
+                <button onclick="window.logoutAdmin()" class="mt-4 text-[10px] text-red-500/50 hover:text-red-500 uppercase tracking-widest">退出管理模式</button>
+            </div>
+            <button onclick="window.closeModal('admin-dashboard-modal')" class="mt-8 text-xs text-white/20 hover:text-white transition uppercase">关闭面板</button>
+        </div>
+    </div>
+
+    <div id="add-film-modal" class="modal">
+        <div class="bg-[#1a1a1a] p-8 rounded-2xl w-full max-w-md border border-white/10 shadow-2xl overflow-y-auto max-h-[90vh]">
+            <h2 class="text-xl font-bold mb-4 italic tracking-wider uppercase">New Film Canister</h2>
+            
+            <!-- 拟物化胶卷预设选择器 -->
+            <label class="text-[10px] uppercase tracking-widest text-white/40 block mb-3">选择胶卷预设模板</label>
+            <div class="flex flex-wrap gap-3 mb-6">
+                <!-- Kodak -->
+                <div class="film-token" style="background: #ffcc00; border-left: 8px solid #222;" onclick="window.applyFilmPreset('Kodak ColorPlus 200', 'KODAK', '200', '36', '#ffcc00')">
+                    <span class="token-label" style="color: #000;">KDK</span>
+                </div>
+                <div class="film-token" style="background: #ff9900; border-left: 8px solid #222;" onclick="window.applyFilmPreset('Kodak Portra 400', 'KODAK', '400', '36', '#ff9900')">
+                    <span class="token-label" style="color: #000;">P400</span>
+                </div>
+                <div class="film-token" style="background: #eeef00; border-left: 8px solid #222;" onclick="window.applyFilmPreset('Kodak Gold 200', 'KODAK', '200', '36', '#eeef00')">
+                    <span class="token-label" style="color: #000;">GLD</span>
+                </div>
+                <!-- Fuji -->
+                <div class="film-token" style="background: #00853f; border-left: 8px solid #222;" onclick="window.applyFilmPreset('Fuji C200', 'FUJIFILM', '200', '36', '#00853f')">
+                    <span class="token-label">FJI</span>
+                </div>
+                <div class="film-token" style="background: #235438; border-left: 8px solid #222;" onclick="window.applyFilmPreset('Fuji Superia 400', 'FUJIFILM', '400', '36', '#235438')">
+                    <span class="token-label">SUP</span>
+                </div>
+                <!-- Cinestill -->
+                <div class="film-token" style="background: #1e3a8a; border-left: 8px solid #222;" onclick="window.applyFilmPreset('Cinestill 800T', 'CINESTILL', '800', '36', '#1e3a8a')">
+                    <span class="token-label">800T</span>
+                </div>
+                <!-- BW -->
+                <div class="film-token" style="background: #333; border-left: 8px solid #222;" onclick="window.applyFilmPreset('Ilford HP5 Plus', 'ILFORD', '400', '36', '#333')">
+                    <span class="token-label">HP5</span>
+                </div>
+            </div>
+
+            <div class="w-full h-[1px] bg-white/5 mb-6"></div>
+
+            <input type="text" id="new-film-name" placeholder="胶卷名称">
+            <input type="text" id="new-film-brand" placeholder="品牌">
+            
+            <div class="grid grid-cols-2 gap-4">
+                <input type="text" id="new-film-iso" placeholder="ISO">
+                <input type="text" id="new-film-exp" placeholder="张数 (EXP)">
+            </div>
+            
+            <input type="text" id="new-film-color" placeholder="主色调 (Hex: #f59e0b)">
+
+            <label class="text-[10px] uppercase tracking-widest text-white/40 block mb-2">封面图片</label>
+            <div id="cover-preview" class="preview-box">无预览图片</div>
+            <input type="file" id="new-film-cover-file" accept="image/*" class="text-xs file:bg-white/10 file:text-white file:border-none file:rounded file:px-2 file:py-1">
+
+            <div class="flex gap-4 mt-6">
+                <button onclick="window.closeModal('add-film-modal')" class="flex-1 py-3 text-xs uppercase text-white/40 font-bold">取消</button>
+                <button id="save-film-btn" onclick="window.handleSaveFilm()" class="flex-1 py-3 bg-amber-600 hover:bg-amber-500 rounded-lg text-xs font-bold uppercase tracking-widest transition">保存胶卷盒</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="add-photo-modal" class="modal">
+        <div class="bg-[#1a1a1a] p-8 rounded-2xl w-full max-w-md border border-white/10 shadow-2xl">
+            <h2 class="text-xl font-bold mb-4 italic tracking-wider text-amber-500 uppercase">Add to Strip</h2>
+            <div id="photo-preview" class="preview-box">等待选择文件...</div>
+            <input type="file" id="new-photo-file" accept="image/*" class="text-xs file:bg-white/10 file:text-white file:border-none file:rounded file:px-2 file:py-1">
+            <div class="flex gap-4 mt-6">
+                <button onclick="window.closeModal('add-photo-modal')" class="flex-1 py-3 text-xs uppercase text-white/40 font-bold">取消</button>
+                <button id="save-photo-btn" onclick="window.handleSavePhoto()" class="flex-1 py-3 bg-amber-600 hover:bg-amber-500 rounded-lg text-xs font-bold uppercase tracking-widest transition">添加至胶片</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, setDoc, addDoc, updateDoc, deleteDoc, query, onSnapshot, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'film-gallery-demo';
+
+        let user = null;
+        let allFilms = [];
+        let currentEditingFilmId = null;
+
+        // 查看器状态
+        let currentScale = 1;
+        let isDragging = false;
+        let startX, startY, translateX = 0, translateY = 0;
+
+        // 自动填入预设功能
+        window.applyFilmPreset = (name, brand, iso, exp, color) => {
+            document.getElementById('new-film-name').value = name;
+            document.getElementById('new-film-brand').value = brand;
+            document.getElementById('new-film-iso').value = iso;
+            document.getElementById('new-film-exp').value = exp;
+            document.getElementById('new-film-color').value = color;
+        };
+
+        async function compressAndToBase64(file, maxWidth = 1200, quality = 0.7) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.src = event.target.result;
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        let width = img.width;
+                        let height = img.height;
+                        if (width > maxWidth) {
+                            height = (maxWidth / width) * height;
+                            width = maxWidth;
+                        }
+                        canvas.width = width;
+                        canvas.height = height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, width, height);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.onerror = reject;
+                };
+                reader.onerror = reject;
+            });
+        }
+
+        window.closeModal = (id) => {
+            const modal = document.getElementById(id);
+            modal.classList.remove('active');
+            if (id === 'photo-viewer-modal') {
+                currentScale = 1; translateX = 0; translateY = 0;
+                updateViewerTransform();
+            }
+        };
+
+        window.openPhotoViewer = (url) => {
+            const modal = document.getElementById('photo-viewer-modal');
+            const img = document.getElementById('viewer-img');
+            img.src = url;
+            currentScale = 1; translateX = 0; translateY = 0;
+            updateViewerTransform();
+            modal.classList.add('active');
+        };
+
+        window.zoomViewer = (delta) => {
+            currentScale = Math.min(Math.max(0.1, currentScale + delta), 4);
+            updateViewerTransform();
+        };
+
+        window.closeViewerIfEmpty = (e) => {
+            if (e.target.id === 'viewer-stage') window.closeModal('photo-viewer-modal');
+        };
+
+        function updateViewerTransform() {
+            const img = document.getElementById('viewer-img');
+            const zoomText = document.getElementById('zoom-level');
+            img.style.transform = `translate(${translateX}px, ${translateY}px) scale(${currentScale})`;
+            zoomText.innerText = `${Math.round(currentScale * 100)}%`;
+        }
+
+        document.getElementById('photo-viewer-modal').addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const delta = e.deltaY > 0 ? -0.15 : 0.15;
+            window.zoomViewer(delta);
+        }, { passive: false });
+
+        const vImg = document.getElementById('viewer-img');
+        vImg.onmousedown = (e) => {
+            isDragging = true;
+            startX = e.clientX - translateX;
+            startY = e.clientY - translateY;
+        };
+        window.onmousemove = (e) => {
+            if (!isDragging) return;
+            translateX = e.clientX - startX;
+            translateY = e.clientY - startY;
+            updateViewerTransform();
+        };
+        window.onmouseup = () => isDragging = false;
+
+        async function initAuth() {
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+                await signInAnonymously(auth);
+            }
+        }
+
+        onAuthStateChanged(auth, (u) => {
+            user = u;
+            if (user) setupRealtimeListener();
+        });
+
+        initAuth();
+
+        function setupRealtimeListener() {
+            onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'films'), (snapshot) => {
+                allFilms = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderShelf();
+                if (currentEditingFilmId) {
+                    const film = allFilms.find(f => f.id === currentEditingFilmId);
+                    if (film) window.refreshRollView(film);
+                }
+            }, (err) => console.error(err));
+        }
+
+        function renderShelf() {
+            const grid = document.getElementById('shelf-grid');
+            if (!grid) return;
+            grid.innerHTML = '';
+            allFilms.forEach(film => {
+                const box = document.createElement('div');
+                box.className = 'shelf-box bg-[#1a1a1a] border border-white/10 rounded-lg overflow-hidden shadow-2xl flex flex-col aspect-[3/4] p-6 group';
+                box.style.borderTop = `6px solid ${film.color}`;
+                box.innerHTML = `
+                    <div class="flex-1 flex flex-col justify-between">
+                        <div>
+                            <span class="text-[10px] font-mono opacity-40 uppercase">${film.brand || 'FILM'}</span>
+                            <h3 class="text-xl font-black italic mt-1 group-hover:text-amber-500 transition line-clamp-2">${film.name}</h3>
+                        </div>
+                        <div class="h-32 bg-black/40 rounded flex items-center justify-center overflow-hidden mt-4">
+                             <img src="${film.cover}" class="w-full h-full object-cover opacity-60 grayscale group-hover:grayscale-0 group-hover:opacity-100 transition duration-700">
+                        </div>
+                        <div class="flex justify-between items-end mt-4">
+                            <span class="text-[10px] font-mono opacity-50 uppercase">${film.exp || 0} EXP / ISO ${film.iso || 0}</span>
+                            <button onclick="event.stopPropagation(); window.deleteFilm('${film.id}')" class="admin-only text-red-500/40 hover:text-red-500 p-2"><i class="fa-solid fa-trash-can"></i></button>
+                        </div>
+                    </div>
+                `;
+                box.onclick = () => window.openRoll(film);
+                grid.appendChild(box);
+            });
+        }
+
+        window.openRoll = (film) => {
+            currentEditingFilmId = film.id;
+            window.refreshRollView(film);
+            document.getElementById('shelf-page').style.display = 'none';
+            document.getElementById('roll-page').classList.add('active');
+            document.getElementById('close-roll').classList.remove('hidden');
+        };
+
+        window.refreshRollView = (film) => {
+            const strip = document.getElementById('film-strip-scroll');
+            const label = document.getElementById('canister-label');
+            const canister = document.getElementById('active-canister');
+            canister.style.borderLeft = `10px solid ${film.color}`;
+            label.innerText = film.name;
+            strip.innerHTML = '';
+            (film.photos || []).forEach((url, i) => {
+                const frame = document.createElement('div');
+                frame.className = 'film-frame';
+                frame.onclick = () => window.openPhotoViewer(url);
+                frame.innerHTML = `
+                    <img src="${url}">
+                    <div class="film-meta-text">${film.name}</div>
+                    <button onclick="event.stopPropagation(); window.deletePhoto(${i})" class="admin-only absolute top-8 -left-2 w-8 h-8 bg-red-600 rounded-full flex items-center justify-center shadow-xl hover:bg-red-500 transition"><i class="fa-solid fa-xmark text-white text-xs"></i></button>
+                `;
+                strip.appendChild(frame);
+            });
+        };
+
+        window.handleAdminClick = () => {
+            document.getElementById('admin-dashboard-modal').classList.add('active');
+            if (document.body.classList.contains('is-admin')) {
+                document.getElementById('admin-auth-section').classList.add('hidden');
+                document.getElementById('admin-actions-section').classList.remove('hidden');
+                if (document.getElementById('roll-page').classList.contains('active')) document.getElementById('dashboard-add-photo-btn').classList.remove('hidden');
+            }
+        };
+
+        window.verifyAdmin = () => {
+            if (document.getElementById('admin-pass-input').value === "admin123") {
+                document.body.classList.add('is-admin');
+                window.handleAdminClick();
+                renderShelf();
+            } else alert("密码错误");
+        };
+
+        window.logoutAdmin = () => {
+            document.body.classList.remove('is-admin');
+            window.closeModal('admin-dashboard-modal');
+            renderShelf();
+        };
+
+        window.openAddFilmModal = () => { window.closeModal('admin-dashboard-modal'); document.getElementById('add-film-modal').classList.add('active'); };
+        window.openAddPhotoModal = () => { window.closeModal('admin-dashboard-modal'); document.getElementById('add-photo-modal').classList.add('active'); };
+
+        window.handleSaveFilm = async () => {
+            const btn = document.getElementById('save-film-btn');
+            const file = document.getElementById('new-film-cover-file').files[0];
+            if(!file) return alert("请先选择封面图");
+            btn.innerText = "上传中...";
+            const b64 = await compressAndToBase64(file, 800);
+            await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'films'), {
+                name: document.getElementById('new-film-name').value,
+                brand: document.getElementById('new-film-brand').value,
+                iso: document.getElementById('new-film-iso').value,
+                exp: document.getElementById('new-film-exp').value,
+                color: document.getElementById('new-film-color').value || '#f59e0b',
+                cover: b64,
+                photos: []
+            });
+            window.closeModal('add-film-modal');
+            btn.innerText = "保存胶卷盒";
+        };
+
+        window.handleSavePhoto = async () => {
+            const btn = document.getElementById('save-photo-btn');
+            const file = document.getElementById('new-photo-file').files[0];
+            if(!file) return alert("请选择照片");
+            btn.innerText = "上传中...";
+            const b64 = await compressAndToBase64(file, 1200);
+            const ref = doc(db, 'artifacts', appId, 'public', 'data', 'films', currentEditingFilmId);
+            const d = await getDoc(ref);
+            const ps = d.data().photos || [];
+            ps.push(b64);
+            await updateDoc(ref, { photos: ps });
+            window.closeModal('add-photo-modal');
+            btn.innerText = "添加至胶片";
+        };
+
+        window.deleteFilm = async (id) => { if(confirm("确认删除整个胶卷吗？")) await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'films', id)); };
+        window.deletePhoto = async (i) => {
+            const ref = doc(db, 'artifacts', appId, 'public', 'data', 'films', currentEditingFilmId);
+            const d = await getDoc(ref);
+            const ps = d.data().photos;
+            ps.splice(i, 1);
+            await updateDoc(ref, { photos: ps });
+        };
+
+        document.getElementById('close-roll').onclick = () => {
+            currentEditingFilmId = null;
+            document.getElementById('roll-page').classList.remove('active');
+            document.getElementById('close-roll').classList.add('hidden');
+            document.getElementById('shelf-page').style.display = 'block';
+        };
+
+        const scrollEl = document.getElementById('film-strip-scroll');
+        scrollEl.addEventListener('wheel', (e) => {
+            if (e.deltaY !== 0) { e.preventDefault(); scrollEl.scrollLeft += e.deltaY; }
+        });
+
+        const setupPre = (fid, pid) => {
+            document.getElementById(fid).onchange = (e) => {
+                if (e.target.files && e.target.files[0]) {
+                    const r = new FileReader();
+                    r.onload = (ev) => document.getElementById(pid).innerHTML = `<img src="${ev.target.result}">`;
+                    r.readAsDataURL(e.target.files[0]);
+                }
+            };
+        };
+        setupPre('new-film-cover-file', 'cover-preview');
+        setupPre('new-photo-file', 'photo-preview');
+
+    </script>
+</body>
+</html>
